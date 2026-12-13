@@ -1,0 +1,126 @@
+# Feature: Independent Grit & Distortion Engine
+
+Extend the existing web music player by implementing a second, completely independent audio enhancement module called GRIT ENGINE.
+
+The existing clean Bass Engine must remain unchanged and independently controllable.
+
+TECHNOLOGY:
+Use Web Audio API, AudioWorklet where appropriate, WaveShaperNode, BiquadFilterNode, GainNode and carefully configured DynamicsCompressorNode.
+
+## 1. DSP Signal Chain
+
+Implement a parallel processing architecture:
+
+Original audio
+→ Frequency splitting
+→ Bass saturation branch
+→ Midrange distortion branch
+→ Harmonic enhancement
+→ Texture processing
+→ Frequency recombination
+→ Dry/wet blending
+→ Output protection
+→ Master output
+
+Keep the original unprocessed signal available for blending.
+
+## 2. Processing Modules
+
+A. Bass Drive
+- Low-frequency saturation.
+- Adjustable harmonic generation.
+- Independent bass drive.
+- Preserve low-frequency definition.
+
+B. Distortion
+- Soft clipping.
+- Hard clipping character.
+- Asymmetric saturation.
+- Adjustable distortion curve.
+- Adjustable drive and tone.
+
+C. Analog Saturation
+- Tape-inspired saturation.
+- Tube-inspired saturation.
+- Warm harmonic coloration.
+- Smooth saturation transitions.
+
+D. Texture
+- Adjustable harmonic roughness.
+- Optional subtle noise coloration.
+- Lo-fi bandwidth processing.
+- Texture intensity control.
+
+E. Dynamic Preservation
+- Preserve vocal intelligibility.
+- Prevent excessive transient destruction.
+- Preserve musical dynamics.
+- Use multiband control to prevent low-frequency buildup.
+
+## 3. Eight Sound Profiles
+
+Create these presets:
+
+1. Analog Warmth
+2. Industrial Grit
+3. Dirty Bass
+4. Tape Degradation
+5. Fuzz Texture
+6. Cinematic Dark
+7. 808 Crunch
+8. Controlled Lo-Fi
+
+Each preset must have its own DSP parameter configuration.
+
+Users must be able to customize presets and save their own configurations.
+
+## 4. User Controls
+
+- Grit
+- Distortion
+- Saturation
+- Bass Drive
+- Texture
+- Crunch
+- Tone
+- Dry/Wet Blend
+- Output Level
+
+Every control must affect the actual audio processing.
+
+## 5. Independent Operation
+
+The Grit Engine must:
+- Have its own enable/disable switch.
+- Operate independently from the clean Bass Engine.
+- Allow both engines to operate simultaneously.
+- Avoid duplicate AudioContext instances.
+- Avoid duplicate MediaElementAudioSourceNodes.
+- Support smooth parameter changes.
+- Provide independent bypass functionality.
+
+## 6. Audio Quality
+
+- Prevent unexpected clipping.
+- Avoid excessive aliasing.
+- Use oversampling for nonlinear processing where appropriate.
+- Preserve stereo image.
+- Avoid phase cancellation during parallel recombination.
+- Maintain reasonable CPU usage.
+- Ensure no audio dropouts when switching presets.
+
+## 7. Testing
+
+Test all eight profiles against:
+- Vocals.
+- Hip-hop and 808 bass.
+- Afrobeat.
+- Amapiano.
+- Electronic music.
+- Acoustic instruments.
+
+Compare processed and unprocessed audio at matched perceived loudness.
+
+Do not implement simulated controls. All processing must be functional.
+
+Before coding, inspect the existing architecture and integrate the module without breaking existing functionality.

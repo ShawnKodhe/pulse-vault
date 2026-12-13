@@ -1,0 +1,520 @@
+# SONIC BALANCE — EXPANSION OF THE AUDIO PROCESSING ECOSYSTEM
+
+Act as a senior Web Audio API engineer, DSP specialist and frontend architect.
+
+The existing application already has three implemented modules:
+
+1. Bass Engine
+2. Grit Engine
+3. Character Morphing Engine
+
+Your task is to implement the remaining seven modules and integrate them into the existing audio architecture.
+
+## CRITICAL INSTRUCTIONS
+
+Before making changes:
+
+- Inspect the entire existing project.
+- Understand the current audio processing graph.
+- Identify how the three existing engines interact.
+- Inspect existing components, state management and styling.
+- Identify reusable audio processing utilities.
+
+DO NOT:
+- Rebuild the Bass Engine.
+- Rebuild the Grit Engine.
+- Replace Character Morphing.
+- Duplicate existing audio nodes unnecessarily.
+- Break existing playback functionality.
+- Change existing engine parameters without justification.
+
+The new modules must coexist with the existing engines.
+
+# MODULE 1: SPATIAL DIMENSION
+
+Create a professional spatial audio enhancement engine.
+
+OBJECTIVE:
+Give music a greater sense of width, depth, separation and spatial presence.
+
+CONTROLS:
+
+- Stereo Width: Adjust perceived left-right separation.
+- Spatial Depth: Adjust perceived distance and depth.
+- Centre Presence: Control the strength of centre information.
+- Side Intensity: Adjust the stereo side signal.
+- Left/Right Balance: Control channel balance.
+- Mono Compatibility: Check how the processed signal behaves in mono.
+
+IMPLEMENT:
+
+- Mid-side encoding and decoding.
+- Stereo width processing.
+- Controlled stereo enhancement.
+- Channel balance.
+- Phase correlation monitoring.
+- Mono compatibility checking.
+
+IMPORTANT:
+Avoid artificial widening that introduces excessive phase cancellation or destroys mono compatibility.
+
+Include presets:
+- Narrow Studio
+- Natural Stereo
+- Wide Cinema
+- Immersive
+- Vintage Stereo
+- Expansive
+
+# MODULE 2: ATMOSPHERE ENGINE
+
+Create a dedicated professional reverb and ambience engine.
+
+OBJECTIVE:
+Allow listeners to place music in different acoustic environments.
+
+EFFECTS:
+
+- Small Room
+- Large Room
+- Concert Hall
+- Dark Hall
+- Vintage Plate
+- Metallic Space
+- Cathedral
+- Cinematic Atmosphere
+- Ambient Space
+
+CONTROLS:
+
+- Reverb Amount
+- Decay Time
+- Pre-delay
+- Diffusion
+- Damping
+- Early Reflections
+- Wet/Dry Mix
+- Stereo Spread
+- Output Level
+
+IMPLEMENT:
+
+- Convolution reverb where appropriate.
+- Algorithmic reverb.
+- Adjustable damping.
+- Early reflection processing.
+- Smooth parameter transitions.
+- Reverb bypass.
+
+Add optional reverb ducking that reduces the reverb level while the original audio becomes louder, allowing vocals to remain clear.
+
+Preserve the original audio signal.
+
+# MODULE 3: ECHO CHAMBER
+
+Build an advanced delay and echo processor.
+
+EFFECTS:
+
+- Tape Echo
+- Slapback
+- Ping-Pong Delay
+- Stereo Delay
+- Dark Echo
+- Rhythmic Delay
+- Multi-Tap Echo
+- Reverse-style delay approximation where practical
+
+CONTROLS:
+
+- Delay Time
+- Feedback
+- Feedback Tone
+- Stereo Spread
+- Wet/Dry Mix
+- Echo Repeats
+- Output Level
+- Tempo Synchronization
+
+Allow tempo divisions:
+- 1/1
+- 1/2
+- 1/4
+- 1/8
+- 1/16
+- Dotted and triplet variations
+
+Implement:
+- DelayNode processing.
+- Feedback control.
+- Feedback filtering.
+- Stereo delay routing.
+- Smooth transitions.
+- Feedback stability protection.
+
+Do not allow runaway feedback.
+
+# MODULE 4: FREQUENCY SCULPTOR
+
+Build an advanced frequency-shaping and equalization environment.
+
+OBJECTIVE:
+Give users detailed control over the frequency composition of music.
+
+FEATURES:
+
+- Parametric EQ.
+- Graphic EQ.
+- Dynamic EQ.
+- High-pass filter.
+- Low-pass filter.
+- Low-shelf filter.
+- High-shelf filter.
+- Bell filters.
+- Notch filters.
+- Multiband processing.
+
+CONTROLS:
+
+- Frequency.
+- Gain.
+- Q factor.
+- Filter type.
+- Band enable/disable.
+- Dynamic threshold.
+- Attack.
+- Release.
+
+Create an interactive frequency response graph.
+
+Allow users to:
+- Add frequency bands.
+- Drag control points.
+- Adjust frequency and gain.
+- Change filter types.
+- Save custom EQ curves.
+- Compare original and processed curves.
+
+Use BiquadFilterNode where appropriate.
+
+Ensure the frequency graph represents actual processing parameters.
+
+# MODULE 5: VINTAGE DECAY
+
+Create a vintage audio coloration engine.
+
+OBJECTIVE:
+Reproduce the character of older recording and playback equipment.
+
+EFFECTS:
+
+1. Tape Saturation
+2. Vinyl Coloration
+3. Tape Hiss
+4. Wow and Flutter
+5. Vintage Compression
+6. Bandwidth Degradation
+7. Subtle Mechanical Noise
+8. Analog Frequency Softening
+
+CONTROLS:
+
+- Age
+- Warmth
+- Noise Intensity
+- Flutter
+- Wow
+- Frequency Degradation
+- Saturation
+- Output Level
+
+Allow users to combine multiple vintage effects.
+
+Include presets:
+- Vintage Cassette
+- Old Vinyl
+- Reel-to-Reel
+- Retro Radio
+- Lo-Fi Bedroom
+- Dusty Recording
+- Warm Analog
+
+Noise must be independently controlled and disabled by default.
+
+# MODULE 6: MOTION ENGINE
+
+Build an advanced audio modulation and movement engine.
+
+OBJECTIVE:
+Allow sound characteristics to evolve dynamically during playback.
+
+EFFECTS:
+
+- Tremolo.
+- Rhythmic Volume Modulation.
+- Filter Sweeps.
+- Auto-Pan.
+- Stereo Movement.
+- LFO Modulation.
+- Rhythmic Filter Modulation.
+- Automated Parameter Movement.
+
+CONTROLS:
+
+- Modulation Speed.
+- Modulation Depth.
+- Waveform.
+- Phase.
+- Frequency.
+- Synchronization.
+- Intensity.
+- Direction.
+
+Support modulation waveforms:
+- Sine.
+- Triangle.
+- Square.
+- Sawtooth.
+- Custom curves where practical.
+
+Allow tempo synchronization where reliable BPM information exists.
+
+Use AudioParam automation or AudioWorklet processing.
+
+Ensure modulation does not introduce sudden volume jumps.
+
+# MODULE 7: SONIC REACTOR
+
+Build a sophisticated real-time audio visualization environment.
+
+OBJECTIVE:
+Make the music's actual audio characteristics visible.
+
+VISUALIZATIONS:
+
+1. Frequency Spectrum
+2. Waveform
+3. Circular Frequency Visualizer
+4. Bass Energy Meter
+5. Midrange Energy Meter
+6. Treble Energy Meter
+7. Stereo Vectorscope
+8. Peak Meter
+9. RMS Meter
+10. Stereo Activity Display
+
+Use AnalyserNode and actual audio signal data.
+
+Design:
+- Matte black background.
+- Subtle amber and bronze details.
+- Optional crimson accents.
+- Dark cinematic atmosphere.
+- Precise technical instrumentation.
+- Smooth animations.
+- Minimal clutter.
+
+Allow users to switch between visualizer layouts.
+
+Avoid random or simulated audio activity.
+
+# MODULE 8: SOUND DNA
+
+Build an intelligent audio-analysis and recommendation system.
+
+OBJECTIVE:
+Analyze the sonic characteristics of the currently playing music and generate an informative sound profile.
+
+ANALYZE:
+
+- Sub-bass energy.
+- Bass energy.
+- Midrange energy.
+- High-frequency energy.
+- RMS level.
+- Peak level.
+- Spectral centroid.
+- Spectral balance.
+- Dynamic range estimates.
+- Stereo width.
+- Harmonic characteristics where measurable.
+
+Create a Sound DNA dashboard.
+
+Display:
+- Bass profile.
+- Tonal balance.
+- Dynamic intensity.
+- Stereo characteristics.
+- Harmonic density.
+- Overall sonic profile.
+
+Generate recommendations based on measured characteristics.
+
+Examples:
+
+- Excessive low-frequency energy: suggest reducing bass.
+- Weak low-frequency energy: suggest moderate bass enhancement.
+- Excessive brightness: suggest subtle warmth.
+- Narrow stereo: suggest careful spatial enhancement.
+- Excessive distortion: suggest reducing additional saturation.
+
+IMPORTANT:
+
+Sound DNA must distinguish between actual measurements and inferred characteristics.
+
+Do not claim to identify instruments or genres from simple frequency analysis.
+
+Recommendations should be optional and must not automatically change existing processing settings without user consent.
+
+# GLOBAL INTEGRATION
+
+Integrate all seven new modules with the existing:
+
+- Bass Engine.
+- Grit Engine.
+- Character Morphing Engine.
+
+Create a centralized audio routing and parameter management architecture.
+
+Every module must have:
+
+- Independent enable/disable.
+- Independent bypass.
+- Reset.
+- Adjustable parameters.
+- Presets.
+- Smooth parameter changes.
+- Consistent state management.
+
+All modules must operate on the same playback source.
+
+Avoid duplicate AudioContexts and duplicate MediaElementAudioSourceNodes.
+
+Ensure that multiple modules can operate simultaneously.
+
+Use a sensible processing order.
+
+Provide a master output stage with:
+- Output gain.
+- Peak monitoring.
+- Limiting.
+- Clipping detection.
+- Smooth gain compensation.
+
+# GLOBAL PRESET SYSTEM
+
+Create a unified preset management system.
+
+Include:
+
+- Save preset.
+- Rename preset.
+- Duplicate preset.
+- Delete preset.
+- Export preset.
+- Import preset.
+- Restore default presets.
+
+Allow presets to configure multiple engines together.
+
+Suggested combined presets:
+
+1. Studio Reference
+2. Deep Cinematic
+3. Dark Underground
+4. Vintage Analog
+5. Wide Atmosphere
+6. Industrial Texture
+7. Afro Groove
+8. Electronic Energy
+9. Lo-Fi Experience
+10. Balanced Listening
+
+Do not overwrite user-created presets when updating application defaults.
+
+# USER INTERFACE
+
+Integrate the new modules into the existing Sonic Balance design language.
+
+Keep the interface dark, refined, cinematic and technical.
+
+Use a consistent design system across all modules.
+
+The main player must remain accessible.
+
+Include:
+- Persistent mini-player.
+- Playback controls.
+- Album artwork.
+- Active engine indicators.
+- Master output meter.
+- Global effect bypass.
+- Module navigation.
+
+Each engine should have its own dedicated control page.
+
+Do not overcrowd the main player.
+
+Use advanced controls inside expandable panels or dedicated sections.
+
+Ensure desktop and mobile responsiveness.
+
+# PERFORMANCE AND QUALITY ASSURANCE
+
+- Reuse the existing AudioContext.
+- Keep custom DSP out of the main UI thread where appropriate.
+- Prevent unnecessary audio node creation.
+- Prevent memory leaks.
+- Handle audio source changes.
+- Handle playback interruptions.
+- Handle browser autoplay restrictions.
+- Handle unsupported browser features gracefully.
+- Smoothly transition parameters.
+- Avoid clicks, pops and unexpected volume jumps.
+- Avoid excessive latency.
+- Test mono compatibility.
+- Protect against clipping.
+- Keep CPU usage reasonable.
+
+# IMPLEMENTATION PLAN
+
+Implement in stages.
+
+STAGE 1:
+Spatial Dimension and Frequency Sculptor.
+
+STAGE 2:
+Atmosphere Engine and Echo Chamber.
+
+STAGE 3:
+Vintage Decay and Motion Engine.
+
+STAGE 4:
+Sonic Reactor.
+
+STAGE 5:
+Sound DNA.
+
+STAGE 6:
+Global preset management and integration.
+
+STAGE 7:
+Full testing and performance optimization.
+
+After each stage:
+1. Build the application.
+2. Test actual audio output.
+3. Test the user interface.
+4. Check for regressions.
+5. Fix errors before proceeding.
+
+Do not mark a module complete just because its interface exists.
+
+All controls must manipulate the real audio signal.
+
+FINAL OBJECTIVE:
+
+Turn Sonic Balance into a sophisticated audio processing environment that gives listeners control over spatial character, frequency composition, atmosphere, modulation, vintage texture and intelligent audio analysis.
+
+Preserve the original music while allowing users to creatively reshape its sonic identity.

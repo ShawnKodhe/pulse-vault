@@ -1,0 +1,130 @@
+# FEATURE: CHARACTER MORPHING ENGINE
+
+Implement an advanced Character Morphing system in the existing web-based music player.
+
+The objective is to allow users to continuously transform the sonic character of music from clean and balanced to warm, saturated, gritty, distorted and aggressive.
+
+This must integrate with the existing Bass Engine and Grit Engine.
+
+IMPORTANT:
+- Inspect the existing audio architecture before implementation.
+- Reuse the existing AudioContext.
+- Do not create duplicate MediaElementAudioSourceNodes.
+- Do not interrupt playback when changing sound characteristics.
+- All controls must manipulate actual audio processing.
+
+## 1. Character Morphing Control
+
+Create a primary continuous slider with five sonic regions:
+
+0–20%: PURE
+- Clean original audio.
+- Minimal processing.
+- Preserve original dynamics.
+
+20–40%: WARM
+- Gentle analog saturation.
+- Slight harmonic enhancement.
+- Fuller bass.
+- Softened high-frequency character.
+
+40–60%: ANALOG
+- More noticeable saturation.
+- Tape-inspired harmonic coloration.
+- Controlled compression.
+- Fuller low-frequency character.
+
+60–80%: GRIT
+- Increased harmonic distortion.
+- Bass drive.
+- More pronounced midrange texture.
+- Controlled transient aggression.
+
+80–100%: RAW
+- Stronger distortion character.
+- Aggressive harmonic generation.
+- More pronounced saturation.
+- Controlled clipping character.
+- Preserve musical definition and intelligibility.
+
+These regions must blend continuously rather than switch abruptly between presets.
+
+## 2. Multi-Parameter Morphing
+
+The master morphing control should intelligently interpolate:
+
+- Bass Engine intensity.
+- Grit intensity.
+- Saturation.
+- Distortion drive.
+- Harmonic content.
+- Dynamic compression.
+- Texture.
+- Frequency coloration.
+- Transient preservation.
+- Dry/wet blend.
+
+Use perceptually smooth interpolation curves.
+
+Do not simply increase every parameter linearly.
+
+## 3. Character Blending
+
+Allow users to blend:
+
+- Clean Bass + Warmth.
+- Bass + Grit.
+- Analog + Distortion.
+- Clean + Cinematic.
+- Warm + Industrial.
+
+Ensure the original signal remains available as a reference.
+
+## 4. Advanced Morphing
+
+Add:
+- Adjustable morphing speed.
+- Smooth transition time.
+- Optional automatic morphing.
+- Manual morphing.
+- Saved character profiles.
+- A/B comparison.
+- One-click return to original sound.
+
+## 5. Audio Engineering
+
+Use Web Audio API.
+
+Implement parameter automation using AudioParam scheduling and suitable AudioWorklet processing.
+
+Avoid abrupt parameter changes, phase cancellation, excessive aliasing and clipping.
+
+Use appropriate oversampling for nonlinear processing.
+
+Maintain low latency and reasonable CPU consumption.
+
+## 6. Interface
+
+Design a dark, sophisticated interface.
+
+The central feature should be a large circular or horizontal CHARACTER MORPH control.
+
+Display:
+- Current character.
+- Morph percentage.
+- Bass contribution.
+- Grit contribution.
+- Saturation intensity.
+- Output peak level.
+
+Include a real-time waveform or spectrum visualizer.
+
+Make the feature feel like a professional audio synthesizer rather than a conventional equalizer.
+
+## 7. Testing
+
+Test transitions across all five sonic regions.
+
+Ensure continuous playback without clicks, dropouts or sudden loudness jumps.
+
+Verify that the clean original signal can always be restored.

@@ -1,0 +1,23 @@
+node_modules/
+dist/
+.env
+.env.local
+*.log
+logs/
+coverage/
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+/tmp/pulsevault-*
+
+# Downloaded/temp audio and video files
+*.mp3
+*.wav
+*.flac
+*.aac
+*.ogg
+*.opus
+*.m4a
+*.webm
+*.mp4
+*.mkv
