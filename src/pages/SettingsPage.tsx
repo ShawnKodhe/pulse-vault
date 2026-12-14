@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useMutation } from '@tanstack/react-query';
-import { User as UserIcon, LogOut, Camera, Waves, HardDriveDownload, Download, Trash2 } from 'lucide-react';
+import { User as UserIcon, LogOut, Camera, Waves, HardDriveDownload, Download, Trash2, Flame } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { profileApi, trackApi } from '../services/api';
 import { Avatar } from '../components/ui/Avatar';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { BassControls } from '../components/player/BassControls';
+import { GritControls } from '../components/player/GritControls';
 import { formatFileSize } from '../utils/helpers';
 import {
   clearOfflineAudio,
@@ -106,26 +107,57 @@ const ProfileSection: React.FC<{ user: any; updateUser: any }> = ({ user, update
 };
 
 const AudioSection: React.FC = () => {
+  const [engine, setEngine] = useState<'bass' | 'grit'>('bass');
+
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-semibold text-white">Audio</h2>
-        <p className="text-sm text-slate-400 mt-1">Professional bass enhancement with real-time signal analysis.</p>
+        <p className="text-sm text-slate-400 mt-1">Two independent engines: clean bass enhancement and the GRIT saturation / distortion module.</p>
       </div>
 
-      <BassControls />
+      <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+        <button
+          type="button"
+          onClick={() => setEngine('bass')}
+          className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${engine === 'bass' ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-400/25' : 'text-slate-400 hover:text-white border border-transparent'}`}
+        >
+          <Waves className="w-4 h-4" /> Clean Bass Engine
+        </button>
+        <button
+          type="button"
+          onClick={() => setEngine('grit')}
+          className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${engine === 'grit' ? 'bg-amber-500/15 text-amber-200 border border-amber-400/25' : 'text-slate-400 hover:text-white border border-transparent'}`}
+        >
+          <Flame className="w-4 h-4" /> GRIT Engine
+        </button>
+      </div>
+
+      {engine === 'bass' ? <BassControls /> : <GritControls />}
 
       <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.06] text-sm text-slate-400">
         <p className="text-white font-medium mb-1">How it works</p>
-        <p>
-          The mix is split at 360 Hz into a bass band and a vocal band. The bass band runs through a
-          parametric low-frequency EQ (20-60 Hz sub, 60-120 Hz punch, 120-250 Hz upper bass, 150-350 Hz
-          warmth), a dynamic EQ that cuts only when the signal has too much sub or buildup, and two-band
-          compression. A parallel saturated path and octave-up sub harmonics add audible weight on small
-          speakers. The kick sidechain ducks 110-360 Hz so the kick transient stays intact, the vocal band
-          gets presence and air instead of being scooped out, and a glue compressor plus limiter keep the
-          result loud without clipping. Bypass compares against the original and matches perceived loudness.
-        </p>
+        {engine === 'bass' ? (
+          <p>
+            The mix is split at 360 Hz into a bass band and a vocal band. The bass band runs through a
+            parametric low-frequency EQ (20-60 Hz sub, 60-120 Hz punch, 120-250 Hz upper bass, 150-350 Hz
+            warmth), a dynamic EQ that cuts only when the signal has too much sub or buildup, and two-band
+            compression. A parallel saturated path and octave-up sub harmonics add audible weight on small
+            speakers. The kick sidechain ducks 110-360 Hz so the kick transient stays intact, the vocal band
+            gets presence and air instead of being scooped out, and a glue compressor plus limiter keep the
+            result loud without clipping. Bypass compares against the original and matches perceived loudness.
+          </p>
+        ) : (
+          <p>
+            GRIT is a separate parallel engine. Its input is split with phase-coherent Linkwitz-Riley
+            crossovers into low (20-180 Hz), mid (180-5200 Hz) and high (5200 Hz+) bands. The low band gets
+            independent bass drive and a multiband compressor, the mid band runs through tape or tube
+            saturation, a selectable distortion curve and a crunch stage, and the high band gets harmonic
+            texture, optional noise and lo-fi bandwidth control. Everything recombines into a full-band
+            dry/wet blend, then an output trim, limiter and soft safety curve. Oversampling tames aliasing.
+            The bass engine does not need to be on for GRIT to work, and both can run simultaneously.
+          </p>
+        )}
       </div>
     </div>
   );

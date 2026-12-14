@@ -26,6 +26,10 @@ import {
 } from '../../audio/bassDsp';
 import type { BassGraphParams } from '../../audio/bassDsp';
 import type { BassSettings } from '../../types/bass';
+import { DEFAULT_GRIT_SETTINGS } from '../../audio/gritDsp';
+import { createGritEngine } from '../../audio/gritEngine';
+import type { GritEngineHandle } from '../../audio/gritEngine';
+import type { GritSettings } from '../../types/grit';
 
 // Web Audio graph - created lazily on the first user gesture.
 // Once created, audio routes through it permanently (Web Audio API limitation).
@@ -34,6 +38,8 @@ let _sourceEl: HTMLAudioElement | null = null;
 let _ctx: AudioContext | null = null;
 let _settings: BassSettings = { ...DEFAULT_BASS_SETTINGS };
 let _params: BassGraphParams = neutralBassParams();
+let _grit: GritEngineHandle | null = null;
+let _gritSettings: GritSettings = { ...DEFAULT_GRIT_SETTINGS };
 
 // Input / routing
 let _inputTrim: GainNode | null = null;
@@ -405,7 +411,20 @@ function buildGraph(audio: HTMLAudioElement, settings: BassSettings) {
   _limiter.connect(_wetFade);
   _wetFade.connect(_finalSum);
 
-  _finalSum.connect(_analyser);
+  // GRIT ENGINE: inserted as an independent module between the bass output and
+  // the shared output analyser. It reuses this AudioContext and signal source,
+  // owns its own bypass/dry/wet and output protection, and can run with or
+  // without the bass engine.
+  try {
+    _grit = createGritEngine(ctx, _gritSettings);
+    _finalSum.connect(_grit.input);
+    _grit.output.connect(_analyser);
+  } catch (err) {
+    console.error('Could not start the Web Audio GRIT engine:', err);
+    _grit = null;
+    _finalSum.connect(_analyser);
+  }
+
   _analyser.connect(ctx.destination);
 
   // Silent analysis taps.
@@ -630,6 +649,10 @@ function stopMonitoring() {
 
 function disposeGraph() {
   stopMonitoring();
+  if (_grit) {
+    _grit.dispose();
+    _grit = null;
+  }
   const ctx = _ctx;
   _ctx = null;
   _sourceEl = null;
@@ -745,6 +768,23 @@ export function applyBassSettings(settings: BassSettings) {
   if (_ctx) applyStaticParams(_settings);
 }
 
+/** Must be called from a user gesture the first time, alongside the bass engine. */
+export function initGritEngine(settings: GritSettings) {
+  _gritSettings = { ...settings };
+  if (_ctx && _grit) {
+    _grit.update(_gritSettings);
+    return;
+  }
+  ensureGraph(_settings);
+  _grit?.update(_gritSettings);
+}
+
+/** Apply GRIT settings without forcing AudioContext creation. */
+export function applyGritSettings(settings: GritSettings) {
+  _gritSettings = { ...settings };
+  if (_grit) _grit.update(_gritSettings);
+}
+
 export const AudioEngine: React.FC = () => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playRecordedRef = useRef<string | null>(null);
@@ -756,6 +796,7 @@ export const AudioEngine: React.FC = () => {
     muted,
     playbackRate,
     bass,
+    grit,
     currentTime,
     sleepTimerEnd,
   } = usePlayerStore();
@@ -769,7 +810,11 @@ export const AudioEngine: React.FC = () => {
 
     // Build/resume the graph on the first gesture. Browsers require a gesture
     // before an AudioContext may produce sound.
-    const unlock = () => initBassEngine(usePlayerStore.getState().bass);
+    const unlock = () => {
+      const state = usePlayerStore.getState();
+      initBassEngine(state.bass);
+      initGritEngine(state.grit);
+    };
     document.addEventListener('pointerdown', unlock, { capture: true });
     document.addEventListener('keydown', unlock, { capture: true });
     document.addEventListener('touchstart', unlock, { capture: true, passive: true });
@@ -854,6 +899,7 @@ export const AudioEngine: React.FC = () => {
   }, [playbackRate]);
 
   useEffect(() => { applyBassSettings(bass); }, [bass]);
+  useEffect(() => { applyGritSettings(grit); }, [grit]);
 
   const lastSeekRef = useRef(-1);
   useEffect(() => {

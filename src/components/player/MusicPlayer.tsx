@@ -1,20 +1,23 @@
 ﻿import React, { useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Repeat, Shuffle, ListMusic, Repeat1, ChevronUp, ChevronDown, Waves } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Repeat, Shuffle, ListMusic, Repeat1, ChevronUp, ChevronDown, Waves, Flame } from 'lucide-react';
 import { usePlayerStore } from '../../store/playerStore';
 import { useUIStore } from '../../store/uiStore';
 import { TrackThumbnail } from '../ui/TrackThumbnail';
 import { formatDuration } from '../../utils/helpers';
 import { AudioEngine } from './AudioEngine';
 import { BassControls } from './BassControls';
+import { GritControls } from './GritControls';
 import { presetName } from '../../audio/bassDsp';
+import { gritPresetName } from '../../audio/gritDsp';
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 export const MusicPlayer: React.FC = () => {
-  const { currentTrack, isPlaying, volume, muted, repeat, shuffle, currentTime, duration, playbackRate, queue, bass,
-    togglePlay, next, prev, setVolume, toggleMute, setRepeat, toggleShuffle, seek, setPlaybackRate, setBass } = usePlayerStore();
+  const { currentTrack, isPlaying, volume, muted, repeat, shuffle, currentTime, duration, playbackRate, queue, bass, grit,
+    togglePlay, next, prev, setVolume, toggleMute, setRepeat, toggleShuffle, seek, setPlaybackRate, setBass, setGrit } = usePlayerStore();
   const toggleBass = () => setBass({ enabled: !bass.enabled, bypass: false });
+  const toggleGrit = () => setGrit({ enabled: !grit.enabled, bypass: false });
   const { playerExpanded, togglePlayerExpanded, toggleQueue } = useUIStore();
   const progressRef = useRef<HTMLDivElement>(null);
 
@@ -105,6 +108,9 @@ export const MusicPlayer: React.FC = () => {
           <button onClick={toggleBass} title={`${presetName(bass.preset)} — ${bass.enabled ? 'On' : 'Off'}`} className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-mono transition-all ${bass.enabled ? 'text-cyan-400 bg-cyan-500/10' : 'text-slate-500 hover:text-white'}`}>
             <Waves className="w-3.5 h-3.5" />{bass.enabled && <span className="text-[10px] tracking-wide">ON</span>}
           </button>
+          <button onClick={toggleGrit} title={`${gritPresetName(grit.preset)} — ${grit.enabled ? 'On' : 'Off'}`} className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-mono transition-all ${grit.enabled ? 'text-amber-400 bg-amber-500/10' : 'text-slate-500 hover:text-white'}`}>
+            <Flame className="w-3.5 h-3.5" />{grit.enabled && <span className="text-[10px] tracking-wide">ON</span>}
+          </button>
           <button onClick={toggleQueue} className={`p-2 rounded-lg transition-all ${queue.length > 0 ? 'text-pulse-400' : 'text-slate-500 hover:text-white'}`}><ListMusic className="w-4 h-4" /></button>
         </div>
       </motion.div>
@@ -114,6 +120,7 @@ export const MusicPlayer: React.FC = () => {
 
 const ExpandedPlayer: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { currentTrack, isPlaying, volume, muted, repeat, shuffle, currentTime, duration, togglePlay, next, prev, setVolume, toggleMute, setRepeat, toggleShuffle, seek } = usePlayerStore();
+  const [engineTab, setEngineTab] = React.useState<'bass' | 'grit'>('bass');
   const progressRef = useRef<HTMLDivElement>(null);
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!progressRef.current || !duration) return;
@@ -162,8 +169,24 @@ const ExpandedPlayer: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         <button onClick={toggleMute} className="text-slate-400 hover:text-white">{muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}</button>
         <input type="range" min={0} max={100} value={muted ? 0 : Math.round(volume * 100)} onChange={(e) => setVolume(Number(e.target.value) / 100)} className="flex-1" />
       </div>
-      <div className="w-full max-w-2xl glass-card p-4 sm:p-5">
-        <BassControls compact />
+      <div className="w-full max-w-2xl glass-card p-4 sm:p-5 space-y-4">
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+          <button
+            type="button"
+            onClick={() => setEngineTab('bass')}
+            className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-all ${engineTab === 'bass' ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-400/25' : 'text-slate-400 hover:text-white border border-transparent'}`}
+          >
+            <Waves className="w-3.5 h-3.5" /> Clean Bass
+          </button>
+          <button
+            type="button"
+            onClick={() => setEngineTab('grit')}
+            className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-all ${engineTab === 'grit' ? 'bg-amber-500/15 text-amber-200 border border-amber-400/25' : 'text-slate-400 hover:text-white border border-transparent'}`}
+          >
+            <Flame className="w-3.5 h-3.5" /> Grit
+          </button>
+        </div>
+        {engineTab === 'bass' ? <BassControls compact /> : <GritControls compact />}
       </div>
     </div>
   );

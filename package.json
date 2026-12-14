@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test src/audio/bassDsp.test.mjs"
+    "test": "node --test src/audio/bassDsp.test.mjs src/audio/gritDsp.test.mjs src/audio/gritEngine.test.mjs"
   },
   "dependencies": {
     "@distube/ytdl-core": "^5.2.3",

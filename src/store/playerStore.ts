@@ -2,7 +2,9 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Track, Playlist } from '../types';
 import { DEFAULT_BASS_SETTINGS, settingsForPreset } from '../audio/bassDsp';
+import { DEFAULT_GRIT_SETTINGS, settingsForGritPreset } from '../audio/gritDsp';
 import type { BassPresetId, BassSettings } from '../types/bass';
+import type { GritCustomPreset, GritPresetId, GritSettings } from '../types/grit';
 
 interface PlayerStore {
   currentTrack: Track | null;
@@ -18,6 +20,8 @@ interface PlayerStore {
   duration: number;
   playbackRate: number;
   bass: BassSettings;
+  grit: GritSettings;
+  gritCustomPresets: GritCustomPreset[];
   sleepTimerEnd: number | null;
   currentPlaylist: Playlist | null;
   play: (track: Track, queue?: Track[]) => void;
@@ -38,6 +42,12 @@ interface PlayerStore {
   setBass: (patch: Partial<BassSettings>) => void;
   setBassPreset: (preset: BassPresetId) => void;
   resetBass: () => void;
+  setGrit: (patch: Partial<GritSettings>) => void;
+  setGritPreset: (preset: GritPresetId) => void;
+  loadGritPreset: (id: string) => void;
+  saveGritPreset: (name: string) => string;
+  deleteGritPreset: (id: string) => void;
+  resetGrit: () => void;
   addToQueue: (track: Track) => void;
   removeFromQueue: (index: number) => void;
   reorderQueue: (from: number, to: number) => void;
@@ -71,6 +81,8 @@ export const usePlayerStore = create<PlayerStore>()(
       duration: 0,
       playbackRate: 1,
       bass: { ...DEFAULT_BASS_SETTINGS },
+      grit: { ...DEFAULT_GRIT_SETTINGS },
+      gritCustomPresets: [],
       sleepTimerEnd: null,
       currentPlaylist: null,
 
@@ -170,6 +182,67 @@ export const usePlayerStore = create<PlayerStore>()(
         bass: { ...settingsForPreset('balanced'), loudnessMatch: state.bass.loudnessMatch },
       })),
 
+      setGrit: (patch) => set((state) => {
+        const toneKeys: Array<keyof GritSettings> = [
+          'grit', 'distortion', 'saturation', 'bassDrive', 'texture', 'crunch',
+          'tone', 'mix', 'output', 'curve', 'saturationType', 'textureNoise',
+          'lofi', 'oversample',
+        ];
+        const touchesTone = toneKeys.some((key) => key in patch);
+        return {
+          grit: {
+            ...state.grit,
+            ...patch,
+            preset: patch.preset ?? (touchesTone ? 'custom' : state.grit.preset),
+          },
+        };
+      }),
+      setGritPreset: (preset) => set((state) => ({
+        grit: { ...settingsForGritPreset(preset), loudnessMatch: state.grit.loudnessMatch },
+      })),
+      loadGritPreset: (id) => set((state) => {
+        const custom = state.gritCustomPresets.find((item) => item.id === id);
+        if (!custom) return {};
+        return {
+          grit: {
+            enabled: true,
+            preset: custom.id,
+            bypass: false,
+            loudnessMatch: state.grit.loudnessMatch,
+            ...custom.settings,
+          },
+        };
+      }),
+      saveGritPreset: (name) => {
+        const state = get();
+        const fallback = `My Grit ${state.gritCustomPresets.length + 1}`;
+        const label = name.trim() || fallback;
+        const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const { enabled, preset, bypass, loudnessMatch, ...tone } = state.grit;
+        void enabled;
+        void preset;
+        void bypass;
+        void loudnessMatch;
+        const entry: GritCustomPreset = {
+          id,
+          name: label.slice(0, 40),
+          createdAt: Date.now(),
+          settings: tone,
+        };
+        set({
+          gritCustomPresets: [entry, ...state.gritCustomPresets].slice(0, 24),
+          grit: { ...state.grit, preset: id, enabled: true, bypass: false },
+        });
+        return id;
+      },
+      deleteGritPreset: (id) => set((state) => ({
+        gritCustomPresets: state.gritCustomPresets.filter((item) => item.id !== id),
+        grit: state.grit.preset === id ? { ...state.grit, preset: 'custom' } : state.grit,
+      })),
+      resetGrit: () => set((state) => ({
+        grit: { ...settingsForGritPreset('analog-warmth'), loudnessMatch: state.grit.loudnessMatch },
+      })),
+
       addToQueue: (track) => set((s) => ({ queue: [...s.queue, track] })),
       removeFromQueue: (index) => set((s) => {
         const q = s.queue.filter((_, i) => i !== index);
@@ -191,7 +264,7 @@ export const usePlayerStore = create<PlayerStore>()(
     }),
     {
       name: 'pulsevault-player',
-      version: 2,
+      version: 3,
       migrate: (persistedState, version) => {
         const state = persistedState && typeof persistedState === 'object'
           ? { ...(persistedState as Record<string, unknown>) }
@@ -209,6 +282,11 @@ export const usePlayerStore = create<PlayerStore>()(
           delete state.bassBoost;
         }
 
+        if (version < 3) {
+          state.grit = { ...DEFAULT_GRIT_SETTINGS };
+          state.gritCustomPresets = [];
+        }
+
         return state as unknown as PlayerStore;
       },
       partialize: (s) => ({
@@ -218,6 +296,8 @@ export const usePlayerStore = create<PlayerStore>()(
         repeat: s.repeat,
         playbackRate: s.playbackRate,
         bass: s.bass,
+        grit: s.grit,
+        gritCustomPresets: s.gritCustomPresets,
       }),
     }
   )

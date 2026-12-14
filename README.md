@@ -1,6 +1,6 @@
 ﻿# PulseVault (React + Supabase)
 
-A personal music vault built with **React (Vite)** and **Supabase**. Upload your tracks, organize them into playlists, and play them through a real-time **Intelligent Bass Engine** (Web Audio API) with parametric low-frequency EQ, dynamic EQ, multiband compression, harmonic saturation, kick sidechain and limiting.
+A personal music vault built with **React (Vite)** and **Supabase**. Upload your tracks, organize them into playlists, and play them through a real-time **Intelligent Bass Engine** and an independent **GRIT ENGINE** (Web Audio API) with parametric low-frequency EQ, dynamic EQ, multiband compression, harmonic saturation, selectable distortion, texture, kick sidechain and limiting.
 
 ## Features
 - Email/password auth (Supabase Auth)
@@ -8,7 +8,9 @@ A personal music vault built with **React (Vite)** and **Supabase**. Upload your
 - Library with search/sort, play queue, shuffle/repeat
 - Playlists (create, add/remove tracks)
 - Real-time Intelligent Bass Engine: 20-60 Hz sub, 60-120 Hz punch, 120-250 Hz upper bass, 150-350 Hz warmth, dynamic EQ, multiband compression, saturation, sub harmonics, kick sidechain, limiter and A/B bypass
-- Eight bass presets, five live tone controls and a real-time signal analyzer
+- Independent GRIT Engine: phase-coherent low/mid/high split, bass drive, tape/tube saturation, five distortion curves, crunch, texture noise, lo-fi bandwidth, harmonic enhancement, multiband compression, dry/wet blend, output trim, limiter and A/B loudness matching
+- Eight bass presets, eight grit presets, user-saved grit presets, nine live grit controls and a real-time signal analyzer
+- Both engines share one AudioContext and one media source, and can run together or independently
 - Offline library: every track is cached in the browser (IndexedDB) so localhost playback works without internet
 - Listening stats (total plays, most played, recent)
 
@@ -67,7 +69,8 @@ Open http://localhost:5173
 ## Notes
 - **Intelligent Bass Engine** is processed live in the browser (Web Audio API). It never modifies your original file; the enhanced sound is what you hear during playback. Toggle it with the Waves icon in the player, or open the full control panel in **Settings → Audio** or the expanded player. Controls: Intensity, Depth (20-60 Hz), Punch (60-120 Hz), Warmth (150-350 Hz) and Tightness, plus Intelligent Bass, Kick Sidechain, Sub Harmonics and A/B Bypass. Eight presets cover Deep Subwoofer, Clean Studio Bass, Punchy Hip-Hop, Afrobeat, Amapiano Log Drum, EDM, Cinematic and Balanced listening.
 - The engine splits the mix at 360 Hz and runs a real parametric bass chain: low shelf, sub and punch peaks, upper-bass and warmth EQ, a dynamic EQ that cuts excess sub/buildup, two-band compression at 120 Hz, parallel tanh saturation and an octave-up sub-harmonic generator. The main band gets presence/air instead of being scooped, a frequency-dependent sidechain ducks 110-360 Hz under kick transients, and a glue compressor plus limiter prevent clipping. Intelligent Bass analyzes the FFT in real time to detect excessive sub energy, buildup, kick/bass overlap, masking and clipping, then makes corrective moves. Bypass compares the original signal with automatic loudness matching.
-- **Audio tests**: `npm test` runs the pure DSP tests (parameter mapping, presets, analysis, sidechain envelope, loudness matching, saturation curves). The browser graph itself is exercised by playback, and setting the engine to Off or Bypass returns the original signal.
+- **GRIT Engine** is a second, fully independent module. Toggle it with the flame icon in the player, or open it from the **Bass / Grit** tabs in the expanded player and **Settings → Audio**. It reuses the existing AudioContext and media source, sits after the bass engine output, and can run at the same time as the bass engine. Its input is split with phase-coherent Linkwitz-Riley crossovers into low (20-180 Hz), mid (180-5200 Hz) and high (5200 Hz+) bands. The low band gets bass drive and a multiband compressor, the mid band runs tone shaping, tape/tube saturation, a selectable distortion curve (soft, hard, asymmetric, diode, fold), crunch and band-limited harmonic enhancement, and the high band gets texture, optional noise and lo-fi bandwidth control. The bands recombine into a dry/wet blend, then an output trim, limiter and soft safety curve. Oversampling on the nonlinear stages plus post-stage filtering keeps aliasing and peaks under control, and a live analyser backs off low-end saturation and midrange distortion when the mix would otherwise lose definition. Controls: Grit, Distortion, Saturation, Bass Drive, Texture, Crunch, Tone, Dry/Wet Blend and Output Level. Every control maps to live AudioParams. Eight factory profiles cover Analog Warmth, Industrial Grit, Dirty Bass, Tape Degradation, Fuzz Texture, Cinematic Dark, 808 Crunch and Controlled Lo-Fi; edits can be saved as named user presets (load/delete) and persist locally with the rest of the player settings. A/B bypass compares the unprocessed module output with automatic perceived-loudness matching.
+- **Audio tests**: `npm test` runs the pure DSP tests (parameter mapping, presets, analysis, sidechain envelope, loudness matching, saturation curves, grit curve bounds and bypass loudness matching). The browser graph itself is exercised by playback, and setting either engine to Off or Bypass returns the original signal.
 - **Offline playback**: tracks are automatically copied into the browser's IndexedDB as you use the app. You can see progress and manage the copies in **Settings → Offline**. Uploaded local files are cached immediately, YouTube imports are cached in the background, and the full library is synced when you are online. The audio never leaves your device after it is cached, so `npm run dev` on localhost keeps playing without internet.
 - If you use a different browser, clear site data, or change the localhost port/origin, the offline cache starts fresh. Run **Settings → Offline → Download all for offline** to restore it.
 - Audio files are stored in Supabase Storage under `tracks/{userId}/...` and are only listed/played for the signed-in owner (RLS enforced).
@@ -80,10 +83,10 @@ Open http://localhost:5173
 api/               Serverless YouTube import route (Vercel + Vite dev)
 src/               React + Vite app
   src/lib/         Supabase client
-  src/audio/       Pure DSP mapping, analysis and tests (bassDsp.ts)
+  src/audio/       Pure DSP mapping, analysis, engine and tests (bassDsp, gritDsp, gritEngine)
   src/services/    Supabase data access (tracks, playlists, profiles)
   src/store/       Zustand stores (auth, player, ui)
-  src/components/  Player (AudioEngine + BassControls), layout, UI
+  src/components/  Player (AudioEngine, BassControls, GritControls), layout, UI
   src/pages/       Home, Library, Playlists, Analytics, Settings, Auth
 supabase/
   schema.sql       Database schema + RLS policies + RPC
