@@ -30,6 +30,22 @@ import { DEFAULT_GRIT_SETTINGS } from '../../audio/gritDsp';
 import { createGritEngine } from '../../audio/gritEngine';
 import type { GritEngineHandle } from '../../audio/gritEngine';
 import type { GritSettings } from '../../types/grit';
+import { DEFAULT_CHARACTER_SETTINGS } from '../../audio/characterDsp';
+import { createCharacterEngine } from '../../audio/characterMorphEngine';
+import type { CharacterEngineHandle } from '../../audio/characterMorphEngine';
+import type {
+  CharacterSettings,
+  CharacterSnapshot,
+} from '../../types/character';
+import { createEffectsChain } from '../../audio/effectsChain';
+import type { EffectsChainHandle } from '../../audio/effectsChain';
+import { DEFAULT_EFFECTS_SETTINGS, sanitizeEffects } from '../../audio/effectsDsp';
+import type {
+  EffectsSettings,
+  EffectsSnapshots,
+  ReactorAnalysers,
+  SoundDnaSnapshot,
+} from '../../types/effects';
 
 // Web Audio graph - created lazily on the first user gesture.
 // Once created, audio routes through it permanently (Web Audio API limitation).
@@ -40,6 +56,10 @@ let _settings: BassSettings = { ...DEFAULT_BASS_SETTINGS };
 let _params: BassGraphParams = neutralBassParams();
 let _grit: GritEngineHandle | null = null;
 let _gritSettings: GritSettings = { ...DEFAULT_GRIT_SETTINGS };
+let _character: CharacterEngineHandle | null = null;
+let _characterSettings: CharacterSettings = { ...DEFAULT_CHARACTER_SETTINGS };
+let _effects: EffectsChainHandle | null = null;
+let _effectsSettings: EffectsSettings = sanitizeEffects(DEFAULT_EFFECTS_SETTINGS);
 
 // Input / routing
 let _inputTrim: GainNode | null = null;
@@ -415,14 +435,42 @@ function buildGraph(audio: HTMLAudioElement, settings: BassSettings) {
   // the shared output analyser. It reuses this AudioContext and signal source,
   // owns its own bypass/dry/wet and output protection, and can run with or
   // without the bass engine.
+  let tail: AudioNode = _finalSum;
   try {
     _grit = createGritEngine(ctx, _gritSettings);
     _finalSum.connect(_grit.input);
-    _grit.output.connect(_analyser);
+    tail = _grit.output;
   } catch (err) {
     console.error('Could not start the Web Audio GRIT engine:', err);
     _grit = null;
-    _finalSum.connect(_analyser);
+    tail = _finalSum;
+  }
+
+  // CHARACTER MORPH ENGINE: a continuous shaping stage after GRIT. It reuses
+  // this context and the already-routed signal, never creates a media element
+  // source, and is transparent (exact input) whenever the morph is at 0, the
+  // stage is disabled, or A/B bypass is engaged.
+  try {
+    _character = createCharacterEngine(ctx, _characterSettings);
+    tail.connect(_character.input);
+    tail = _character.output;
+  } catch (err) {
+    console.error('Could not start the Web Audio character morph engine:', err);
+    _character = null;
+  }
+
+  // SONIC BALANCE EFFECTS: Frequency, Spatial, Vintage, Atmosphere, Echo and
+  // Motion run inside one shared chain after Character. The chain also owns the
+  // master output stage and a global bypass that routes the original source
+  // straight to the output. It reuses this AudioContext and media source.
+  try {
+    _effects = createEffectsChain(ctx, _effectsSettings, source);
+    tail.connect(_effects.input);
+    _effects.output.connect(_analyser);
+  } catch (err) {
+    console.error('Could not start the Sonic Balance effects chain:', err);
+    _effects = null;
+    tail.connect(_analyser);
   }
 
   _analyser.connect(ctx.destination);
@@ -649,6 +697,14 @@ function stopMonitoring() {
 
 function disposeGraph() {
   stopMonitoring();
+  if (_effects) {
+    _effects.dispose();
+    _effects = null;
+  }
+  if (_character) {
+    _character.dispose();
+    _character = null;
+  }
   if (_grit) {
     _grit.dispose();
     _grit = null;
@@ -785,6 +841,60 @@ export function applyGritSettings(settings: GritSettings) {
   if (_grit) _grit.update(_gritSettings);
 }
 
+/** Must be called from a user gesture the first time, alongside the other engines. */
+export function initCharacterEngine(settings: CharacterSettings) {
+  _characterSettings = { ...settings };
+  if (_ctx && _character) {
+    _character.update(_characterSettings);
+    return;
+  }
+  ensureGraph(_settings);
+  _character?.update(_characterSettings);
+}
+
+/** Apply morph settings without forcing AudioContext creation. */
+export function applyCharacterSettings(settings: CharacterSettings) {
+  _characterSettings = { ...settings };
+  if (_character) _character.update(_characterSettings);
+}
+
+/** Live morph readout (effective position, contributions, peak level). */
+export function getCharacterSnapshot(): CharacterSnapshot | null {
+  return _character?.getSnapshot() ?? null;
+}
+
+/** Must be called from a user gesture the first time, alongside the other engines. */
+export function initEffectsEngine(settings: EffectsSettings) {
+  _effectsSettings = sanitizeEffects(settings);
+  if (_ctx && _effects) {
+    _effects.update(_effectsSettings);
+    return;
+  }
+  ensureGraph(_settings);
+  _effects?.update(_effectsSettings);
+}
+
+/** Apply Sonic Balance module settings without forcing AudioContext creation. */
+export function applyEffectsSettings(settings: EffectsSettings) {
+  _effectsSettings = sanitizeEffects(settings);
+  if (_effects) _effects.update(_effectsSettings);
+}
+
+/** Live readouts for every Sonic Balance module. */
+export function getEffectsSnapshots(): EffectsSnapshots | null {
+  return _effects?.getSnapshots() ?? null;
+}
+
+/** Analysers for the Sonic Reactor visualiser. */
+export function getEffectsAnalysers(): ReactorAnalysers | null {
+  return _effects?.getAnalysers() ?? null;
+}
+
+/** The most recent measured Sound DNA snapshot. */
+export function getSoundDnaSnapshot(): SoundDnaSnapshot | null {
+  return _effects?.getDnaSnapshot() ?? null;
+}
+
 export const AudioEngine: React.FC = () => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playRecordedRef = useRef<string | null>(null);
@@ -797,6 +907,8 @@ export const AudioEngine: React.FC = () => {
     playbackRate,
     bass,
     grit,
+    character,
+    effects,
     currentTime,
     sleepTimerEnd,
   } = usePlayerStore();
@@ -814,6 +926,8 @@ export const AudioEngine: React.FC = () => {
       const state = usePlayerStore.getState();
       initBassEngine(state.bass);
       initGritEngine(state.grit);
+      initCharacterEngine(state.character);
+      initEffectsEngine(state.effects);
     };
     document.addEventListener('pointerdown', unlock, { capture: true });
     document.addEventListener('keydown', unlock, { capture: true });
@@ -900,6 +1014,8 @@ export const AudioEngine: React.FC = () => {
 
   useEffect(() => { applyBassSettings(bass); }, [bass]);
   useEffect(() => { applyGritSettings(grit); }, [grit]);
+  useEffect(() => { applyCharacterSettings(character); }, [character]);
+  useEffect(() => { applyEffectsSettings(effects); }, [effects]);
 
   const lastSeekRef = useRef(-1);
   useEffect(() => {
