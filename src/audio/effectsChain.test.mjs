@@ -246,11 +246,11 @@ test('the chain builds one shared graph and exposes live analysers', () => {
   assert.equal(snapshots.master.clipping, false);
   assert.equal(snapshots.master.globalBypass, false);
 
-  // DNA is sampled every sixth monitor tick, so let the interval run.
+  // Let the monitor tick run to prove analysis stays stable without Sound DNA.
   runTicks(6);
-  const dna = chain.getDnaSnapshot();
-  assert.equal(dna.source, 'live');
-  assert.ok(dna.real.lowPct + dna.real.midPct + dna.real.highPct >= 99);
+  const afterTicks = chain.getSnapshots();
+  assert.equal(typeof afterTicks.master.peakDb, 'number');
+  assert.equal(afterTicks.dna, undefined);
 
   chain.dispose();
 });

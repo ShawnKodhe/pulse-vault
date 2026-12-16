@@ -385,7 +385,9 @@ export function neutralGritParams(): GritGraphParams {
     limiterThreshold: -1.5,
     limiterRelease: 0.08,
 
-    oversample: '4x',
+    // 4x oversampling is heavy on mobile CPUs (causes crackling/underruns).
+    // 2x keeps the harmonics clean while remaining stable on phones.
+    oversample: '2x',
     processing: false,
   };
 }
@@ -493,7 +495,8 @@ export function computeGritParams(settings: GritSettings): GritGraphParams {
     limiterThreshold: -1.2 - 1.6 * clamp01((g + cr) / 2),
     limiterRelease: 0.06 + 0.05 * textureAmount,
 
-    oversample: settings.oversample === 2 ? '2x' : '4x',
+    // Clamp to 2x max for mobile stability; 4x is intentionally avoided.
+    oversample: settings.oversample === 2 ? '2x' : '2x',
     processing: true,
   };
 }

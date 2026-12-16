@@ -193,7 +193,8 @@ export function createGritEngine(ctx: AudioContext, initial: GritSettings): Grit
   // ---- Low band: bass drive + dynamic control ------------------------------
   const lowClean = track(makeGain(ctx, 1));
   const lowSum = track(makeGain(ctx, 1));
-  const lowShaper = track(makeShaper(ctx, '4x'));
+  // 2x oversampling: stable on mobile CPUs (4x caused crackling/underruns).
+  const lowShaper = track(makeShaper(ctx, '2x'));
   const lowDcBlock = track(makeFilter(ctx, 'highpass', 24, 0.707));
   const lowPostLp = track(makeFilter(ctx, 'lowpass', 320, 0.707));
   const lowPostGain = track(makeGain(ctx, 1));
@@ -219,14 +220,14 @@ export function createGritEngine(ctx: AudioContext, initial: GritSettings): Grit
 
   const satClean = track(makeGain(ctx, 1));
   const satSum = track(makeGain(ctx, 1));
-  const satShaper = track(makeShaper(ctx, '4x'));
+  const satShaper = track(makeShaper(ctx, '2x'));
   const satDcBlock = track(makeFilter(ctx, 'highpass', 30, 0.707));
   const satPostGain = track(makeGain(ctx, 1));
   const satWet = track(makeGain(ctx, 0));
 
   const distClean = track(makeGain(ctx, 1));
   const distSum = track(makeGain(ctx, 1));
-  const distShaper = track(makeShaper(ctx, '4x'));
+  const distShaper = track(makeShaper(ctx, '2x'));
   const distPostLp = track(makeFilter(ctx, 'lowpass', 11000, 0.707));
   const distPostGain = track(makeGain(ctx, 1));
   const distWet = track(makeGain(ctx, 0));
@@ -342,7 +343,7 @@ export function createGritEngine(ctx: AudioContext, initial: GritSettings): Grit
 
   const outputGain = track(makeGain(ctx, 1));
   const limiter = track(makeCompressor(ctx, -2.8, 20, 0.001, 0.09, 0));
-  const safety = track(makeShaper(ctx, '4x'));
+  const safety = track(makeShaper(ctx, '2x'));
   setCurve(safety, createSafetyCurve());
 
   mixSum.connect(outputGain);

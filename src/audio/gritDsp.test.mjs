@@ -143,8 +143,9 @@ test('tone, dry/wet, output and character controls map to real parameters', () =
   const curve = computeGritParams({ ...preset, curve: 'fold' });
   assert.equal(curve.distortionCurve, 'fold');
 
+  // Oversampling is capped at 2x to keep mobile/PC playback stable.
   assert.equal(computeGritParams({ ...preset, oversample: 2 }).oversample, '2x');
-  assert.equal(computeGritParams({ ...preset, oversample: 4 }).oversample, '4x');
+  assert.equal(computeGritParams({ ...preset, oversample: 4 }).oversample, '2x');
 });
 
 test('all profiles map to finite, in-range node parameters', () => {

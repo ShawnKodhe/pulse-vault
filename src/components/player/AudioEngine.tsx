@@ -26,11 +26,11 @@ import {
 } from '../../audio/bassDsp';
 import type { BassGraphParams } from '../../audio/bassDsp';
 import type { BassSettings } from '../../types/bass';
-import { DEFAULT_GRIT_SETTINGS } from '../../audio/gritDsp';
+import { DEFAULT_GRIT_SETTINGS, isGritProcessing } from '../../audio/gritDsp';
 import { createGritEngine } from '../../audio/gritEngine';
 import type { GritEngineHandle } from '../../audio/gritEngine';
 import type { GritSettings } from '../../types/grit';
-import { DEFAULT_CHARACTER_SETTINGS } from '../../audio/characterDsp';
+import { DEFAULT_CHARACTER_SETTINGS, isCharacterProcessing } from '../../audio/characterDsp';
 import { createCharacterEngine } from '../../audio/characterMorphEngine';
 import type { CharacterEngineHandle } from '../../audio/characterMorphEngine';
 import type {
@@ -44,7 +44,7 @@ import type {
   EffectsSettings,
   EffectsSnapshots,
   ReactorAnalysers,
-  SoundDnaSnapshot,
+
 } from '../../types/effects';
 
 // Web Audio graph - created lazily on the first user gesture.
@@ -52,6 +52,7 @@ import type {
 let _audio: HTMLAudioElement | null = null;
 let _sourceEl: HTMLAudioElement | null = null;
 let _ctx: AudioContext | null = null;
+let _userGestured = false;
 let _settings: BassSettings = { ...DEFAULT_BASS_SETTINGS };
 let _params: BassGraphParams = neutralBassParams();
 let _grit: GritEngineHandle | null = null;
@@ -237,17 +238,44 @@ function makeCompressor(
  *
  * A dry path runs in parallel for the A/B bypass and loudness matching.
  */
-function buildGraph(audio: HTMLAudioElement, settings: BassSettings) {
+/** Create (but do not wire up) the AudioContext during a real user gesture.
+ *  This keeps the context running so that turning an effect on later does not
+ *  silently route audio through a suspended context. No MediaElementSource is
+ *  created here, so plain playback stays on the native <audio> path. */
+function ensureContext(): AudioContext | null {
+  if (_ctx) return _ctx;
+  if (!_userGestured) return null; // browsers block AudioContext start before a user gesture
   const AudioCtor =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtor) throw new Error('Web Audio is not supported in this browser');
+  if (!AudioCtor) return null;
+  try {
+    _ctx = new AudioCtor();
+  } catch (err) {
+    console.error('Could not create AudioContext:', err);
+    return null;
+  }
+  return _ctx;
+}
 
-  _ctx = new AudioCtor({ latencyHint: 'interactive' });
+function resumeContext() {
   const ctx = _ctx;
+  if (ctx && ctx.state === 'suspended') {
+    if (!_userGestured) return; // avoid Chrome's "not allowed to start" warning before a gesture
+    void ctx.resume().catch(() => {});
+  }
+}
+
+function buildGraph(audio: HTMLAudioElement, settings: BassSettings) {
+  const ctx = ensureContext();
+  if (!ctx) throw new Error('Web Audio is not supported in this browser');
   _sourceEl = audio;
 
   const source = ctx.createMediaElementSource(audio);
+  // Safety net: if graph building fails partway, route source directly to
+  // destination so the element is never left silently claimed by a dead graph.
+  let _graphConnected = false;
+  try {
 
   _inputTrim = ctx.createGain();
   _inputTrim.gain.value = 1;
@@ -302,7 +330,9 @@ function buildGraph(audio: HTMLAudioElement, settings: BassSettings) {
   // ---- Harmonics -----------------------------------------------------------
   _satDrive = ctx.createGain();
   _satShaper = ctx.createWaveShaper();
-  _satShaper.oversample = '4x';
+  // 2x oversampling keeps harmonics clean but is much lighter on mobile CPUs
+  // than 4x (4x was causing buffer underruns -> static/noise on phones).
+  _satShaper.oversample = '2x';
   _satShaper.curve = createSaturationCurve(1);
   _satHP = makeFilter(ctx, 'highpass', 60);
   _satWet = ctx.createGain();
@@ -311,7 +341,7 @@ function buildGraph(audio: HTMLAudioElement, settings: BassSettings) {
   _subHarmLP = makeFilter(ctx, 'lowpass', 60);
   _subHarmDrive = ctx.createGain();
   _subHarmShaper = ctx.createWaveShaper();
-  _subHarmShaper.oversample = '4x';
+  _subHarmShaper.oversample = '2x';
   _subHarmShaper.curve = createSubHarmonicCurve(1);
   _subHarmBP = makeFilter(ctx, 'bandpass', SUB_HARMONIC_CENTER_HZ, 0.9);
   _subHarmWet = ctx.createGain();
@@ -486,6 +516,16 @@ function buildGraph(audio: HTMLAudioElement, settings: BassSettings) {
 
   applyStaticParams(settings);
   startMonitoring();
+  _graphConnected = true;
+  } catch (err) {
+    // Never leave the media element claimed by a half-built/silent graph.
+    try { source.connect(ctx.destination); } catch {}
+    throw err;
+  } finally {
+    if (!_graphConnected) {
+      try { source.connect(ctx.destination); } catch {}
+    }
+  }
 }
 
 function applyStaticParams(settings: BassSettings) {
@@ -787,8 +827,19 @@ function disposeGraph() {
   }
 }
 
+// When the Web Audio graph cannot be started (unsupported browser, insecure
+// context on LAN HTTP, or a runtime error), we fall back to plain <audio>
+// playback so the user still hears sound (without effects).
+let _graphFailedFor: HTMLAudioElement | null = null;
+
 function ensureGraph(settings: BassSettings): boolean {
   if (!_audio) return false;
+  // Wait for a real user gesture before creating/resuming AudioContext.
+  // This avoids browser warnings and ensures the graph starts in a valid state.
+  if (!_userGestured) return false;
+  // If we already failed for this exact audio element, don't retry (a broken
+  // createMediaElementSource binding can't be undone for the element).
+  if (_graphFailedFor === _audio) return false;
 
   // React StrictMode / remount creates a new <audio>; the old context is bound
   // to the old element, so rebuild it.
@@ -799,29 +850,79 @@ function ensureGraph(settings: BassSettings): boolean {
       buildGraph(_audio, settings);
     } catch (err) {
       console.error('Could not start the Web Audio bass engine:', err);
+      // IMPORTANT: if createMediaElementSource() already claimed this element,
+      // we must NOT close/dispose the context - that would permanently silence
+      // the element (it can't be un-bound). Leave it; plain playback is only
+      // possible when the element was never claimed.
+      if (_sourceEl !== _audio) {
+        disposeGraph();
+      }
+      _graphFailedFor = _audio;
       return false;
     }
   }
 
-  if (_ctx && _ctx.state === 'suspended') {
-    void _ctx.resume().catch(() => {});
-  }
+  resumeContext();
   return true;
+}
+
+/** Drop the Web Audio graph and return to plain <audio> playback.
+ *  Only safe when the media element was NEVER claimed by createMediaElementSource
+ *  (or when we intentionally want to tear down). We use this when no effects are wanted. */
+function teardownGraphToPlainAudio() {
+  if (!_ctx) return;
+  // If the element was claimed by createMediaElementSource, we cannot safely
+  // return to plain audio (the element would be silent). Only dispose when no
+  // source binding exists (shouldn't happen) or just leave it.
+  if (_sourceEl === _audio && _audio) {
+    // Can't unclaim a MediaElementSourceNode; keep graph but it's ok - we only
+    // call this when graphWanted() is false and graph wasn't needed.
+    return;
+  }
+  disposeGraph();
+}
+
+function effectsNeedGraph(e: EffectsSettings): boolean {
+  if (e.master.globalBypass) return true;
+  if (e.master.output !== 0) return true;
+  // limiter/autoGain alone are not worth the mobile CPU/CORS cost; they engage
+  // automatically once another effect is active.
+  return (
+    e.spatial.enabled ||
+    e.frequency.enabled ||
+    e.atmosphere.enabled ||
+    e.echo.enabled ||
+    e.vintage.enabled ||
+    e.motion.enabled
+  );
+}
+
+function graphWanted(): boolean {
+  const s = usePlayerStore.getState();
+  const gritActive = isGritProcessing(s.grit);
+  const charActive = isCharacterProcessing(s.character);
+  return isBassProcessing(s.bass) || gritActive || charActive || effectsNeedGraph(s.effects);
 }
 
 /** Must be called from a user gesture (click/tap/key) the first time. */
 export function initBassEngine(settings: BassSettings) {
   _settings = { ...settings };
-  // buildGraph applies the parameters and starts monitoring. If the graph
-  // already exists this is a no-op, so clicking around never resets the
-  // sidechain or dynamic EQ envelopes.
+  if (!isBassProcessing(settings) && !_ctx) return; // don't build graph just for defaults
   ensureGraph(_settings);
 }
 
 /** Apply settings without forcing AudioContext creation. */
 export function applyBassSettings(settings: BassSettings) {
   _settings = { ...settings };
-  if (_ctx) applyStaticParams(_settings);
+  if (_ctx) {
+    applyStaticParams(_settings);
+    return;
+  }
+  // Build the graph on demand when the user turns bass processing on (gesture).
+  if (isBassProcessing(settings)) {
+    ensureGraph(_settings);
+    if (_ctx) applyStaticParams(_settings);
+  }
 }
 
 /** Must be called from a user gesture the first time, alongside the bass engine. */
@@ -831,6 +932,7 @@ export function initGritEngine(settings: GritSettings) {
     _grit.update(_gritSettings);
     return;
   }
+  if (!isGritProcessing(settings)) return;
   ensureGraph(_settings);
   _grit?.update(_gritSettings);
 }
@@ -838,7 +940,15 @@ export function initGritEngine(settings: GritSettings) {
 /** Apply GRIT settings without forcing AudioContext creation. */
 export function applyGritSettings(settings: GritSettings) {
   _gritSettings = { ...settings };
-  if (_grit) _grit.update(_gritSettings);
+  if (_grit) {
+    _grit.update(_gritSettings);
+    return;
+  }
+  if (isGritProcessing(settings)) {
+    ensureGraph(_settings);
+    const g = _grit as GritEngineHandle | null;
+    g?.update(_gritSettings);
+  }
 }
 
 /** Must be called from a user gesture the first time, alongside the other engines. */
@@ -848,6 +958,9 @@ export function initCharacterEngine(settings: CharacterSettings) {
     _character.update(_characterSettings);
     return;
   }
+  // Character is enabled by default but may still be neutral (morph 0), so
+  // only build the graph when it actually changes the sound.
+  if (!isCharacterProcessing(settings)) return;
   ensureGraph(_settings);
   _character?.update(_characterSettings);
 }
@@ -855,7 +968,15 @@ export function initCharacterEngine(settings: CharacterSettings) {
 /** Apply morph settings without forcing AudioContext creation. */
 export function applyCharacterSettings(settings: CharacterSettings) {
   _characterSettings = { ...settings };
-  if (_character) _character.update(_characterSettings);
+  if (_character) {
+    _character.update(_characterSettings);
+    return;
+  }
+  if (isCharacterProcessing(settings)) {
+    ensureGraph(_settings);
+    const c = _character as CharacterEngineHandle | null;
+    c?.update(_characterSettings);
+  }
 }
 
 /** Live morph readout (effective position, contributions, peak level). */
@@ -870,6 +991,7 @@ export function initEffectsEngine(settings: EffectsSettings) {
     _effects.update(_effectsSettings);
     return;
   }
+  if (!effectsNeedGraph(_effectsSettings)) return;
   ensureGraph(_settings);
   _effects?.update(_effectsSettings);
 }
@@ -877,7 +999,15 @@ export function initEffectsEngine(settings: EffectsSettings) {
 /** Apply Sonic Balance module settings without forcing AudioContext creation. */
 export function applyEffectsSettings(settings: EffectsSettings) {
   _effectsSettings = sanitizeEffects(settings);
-  if (_effects) _effects.update(_effectsSettings);
+  if (_effects) {
+    _effects.update(_effectsSettings);
+    return;
+  }
+  if (effectsNeedGraph(_effectsSettings)) {
+    ensureGraph(_settings);
+    const fx = _effects as EffectsChainHandle | null;
+    fx?.update(_effectsSettings);
+  }
 }
 
 /** Live readouts for every Sonic Balance module. */
@@ -890,10 +1020,7 @@ export function getEffectsAnalysers(): ReactorAnalysers | null {
   return _effects?.getAnalysers() ?? null;
 }
 
-/** The most recent measured Sound DNA snapshot. */
-export function getSoundDnaSnapshot(): SoundDnaSnapshot | null {
-  return _effects?.getDnaSnapshot() ?? null;
-}
+
 
 export const AudioEngine: React.FC = () => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -915,23 +1042,42 @@ export const AudioEngine: React.FC = () => {
 
   useEffect(() => {
     const audio = new Audio();
-    audio.preload = 'metadata';
-    audio.crossOrigin = 'anonymous';
+    // 'auto' lets mobile browsers buffer enough audio to avoid underruns.
+    audio.preload = 'auto';
+    // Helps mobile playback stability (esp. iOS/Safari).
+    (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
     audioRef.current = audio;
     _audio = audio;
 
     // Build/resume the graph on the first gesture. Browsers require a gesture
-    // before an AudioContext may produce sound.
+    // before an AudioContext may produce sound. We also retry play() here so a
+    // mobile gesture-blocked play() gets a second chance in a real gesture.
+    // IMPORTANT: do NOT build the graph eagerly - on mobile that adds CPU load
+    // and routes audio through Web Audio even when no effect is on. We only
+    // build it when an effect is actually enabled, or when play() needs it.
     const unlock = () => {
+      _userGestured = true;
       const state = usePlayerStore.getState();
-      initBassEngine(state.bass);
-      initGritEngine(state.grit);
-      initCharacterEngine(state.character);
-      initEffectsEngine(state.effects);
+      // Create/resume the bare context on EVERY gesture. The DSP graph itself
+      // is still only built when an effect is active, so normal playback stays
+      // cheap, but toggling an effect on afterwards cannot produce silence.
+      ensureContext();
+      resumeContext();
+      if (graphWanted()) {
+        initBassEngine(state.bass);
+        initGritEngine(state.grit);
+        initCharacterEngine(state.character);
+        initEffectsEngine(state.effects);
+      }
+      const a = audioRef.current;
+      if (a && state.isPlaying && a.paused && a.src) {
+        void a.play().catch(() => {});
+      }
     };
     document.addEventListener('pointerdown', unlock, { capture: true });
     document.addEventListener('keydown', unlock, { capture: true });
     document.addEventListener('touchstart', unlock, { capture: true, passive: true });
+    document.addEventListener('touchend', unlock, { capture: true });
 
     audio.addEventListener('timeupdate', () => {
       usePlayerStore.getState().setCurrentTime(audio.currentTime);
@@ -951,14 +1097,44 @@ export const AudioEngine: React.FC = () => {
       usePlayerStore.getState().next();
     });
 
-    audio.addEventListener('error', (e) => console.error('Audio error:', e));
+    audio.addEventListener('error', () => {
+      const mediaErr = audio.error;
+      const rawSrc = audio.getAttribute('src') || '';
+      // Ignore errors caused by intentionally clearing the element (removeAttribute + load)
+      // or by an empty/missing source resolving to the page URL.
+      if (!rawSrc) return;
+      if (audio.src === window.location.href || audio.src === window.location.origin + '/') return;
+
+      console.error('Audio error:', mediaErr, 'src=', audio.src);
+      // Common mobile/LAN failure: crossOrigin='anonymous' requires the audio
+      // host to send CORS headers. If it doesn't, playback fails silently.
+      // Retry once without CORS (loses Web Audio effects/visualizer, but restores sound).
+      if (audio.crossOrigin && audio.src && _sourceEl !== audio) {
+        console.warn('Retrying audio without crossOrigin (CORS fallback)');
+        const wasPlaying = usePlayerStore.getState().isPlaying;
+        const pos = audio.currentTime || 0;
+        audio.crossOrigin = null;
+        // force reload without resolving an empty string to the document URL
+        const src = audio.src;
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+        audio.src = src;
+        audio.load();
+        if (pos) {
+          try { audio.currentTime = pos; } catch {}
+        }
+        if (wasPlaying) void audio.play().catch(() => {});
+      }
+    });
 
     return () => {
       document.removeEventListener('pointerdown', unlock, { capture: true });
       document.removeEventListener('keydown', unlock, { capture: true });
       document.removeEventListener('touchstart', unlock, { capture: true });
       audio.pause();
-      audio.src = '';
+      audio.removeAttribute('src');
+      audio.load(); // clear active source without resolving to the page URL
       if (_audio === audio) _audio = null;
     };
   }, []);
@@ -966,7 +1142,13 @@ export const AudioEngine: React.FC = () => {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (!currentTrack) { audio.pause(); return; }
+    if (!currentTrack) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      delete audio.dataset.trackId;
+      return;
+    }
 
     let active = true;
     const run = async () => {
@@ -984,7 +1166,24 @@ export const AudioEngine: React.FC = () => {
           return;
         }
 
-        audio.src = cached || currentTrack.file_url;
+        // Reset graph-failed flag when the element is fresh (new src load on a
+        // fresh element is fine; we only block retries on the same broken one).
+        // (flag is per-element; new element is handled in the other effect)
+        const src = cached || currentTrack.file_url;
+        if (!src) {
+          console.warn('No audio source for track:', currentTrack.id, currentTrack.title);
+          usePlayerStore.getState().pause();
+          return;
+        }
+        // Only set crossOrigin for cross-origin sources (needed for visualizer/Web Audio).
+        // Setting it unnecessarily can block playback when the server lacks CORS headers.
+        try {
+          const resolved = new URL(src, window.location.href);
+          audio.crossOrigin = resolved.origin === window.location.origin ? null : 'anonymous';
+        } catch {
+          audio.crossOrigin = null;
+        }
+        audio.src = src;
         audio.dataset.trackId = currentTrack.id;
         audio.currentTime = 0;
         audio.load();
@@ -992,10 +1191,46 @@ export const AudioEngine: React.FC = () => {
 
       if (!active) return;
       if (isPlaying) {
-        if (_ctx && _ctx.state === 'suspended') {
+        // Only route through Web Audio when an effect is actually wanted.
+        // This keeps mobile playback on the native <audio> path (reliable,
+        // no CORS requirement, no extra CPU) unless the user enables an effect.
+        const state = usePlayerStore.getState();
+        const wantGraph = graphWanted();
+        // If a broken/slow-motion graph was left around but no effect is wanted,
+        // don't route through it; rebuild cleanly only when needed.
+        if (!wantGraph && _ctx && _graphFailedFor !== audio) {
+          // leave plain element playback alone (graph may exist but unused)
+        }
+        const graphOk = wantGraph ? ensureGraph(state.bass) : false;
+        if (graphOk && _ctx && _ctx.state === 'suspended' && _userGestured) {
           try { await _ctx.resume(); } catch {}
         }
-        audio.play().catch((err) => console.warn('play() failed:', err));
+        // If an effect was requested but the graph couldn't be built (e.g. CORS
+        // on the audio source), fall back to plain playback rather than silence.
+        if (wantGraph && !graphOk && _graphFailedFor === audio) {
+          // graph failed -> plain audio path below (no Web Audio routing)
+        }
+        try {
+          await audio.play();
+        } catch (err) {
+          console.warn('play() failed:', err);
+          // If the graph was the problem, retry as plain audio.
+          if (graphOk) {
+            try {
+              disposeGraph();
+              _graphFailedFor = audio;
+              await audio.play();
+              return;
+            } catch (err2) {
+              console.warn('plain play() also failed:', err2);
+            }
+          }
+          const message = err instanceof Error ? err.message : String(err);
+          // Autoplay/gesture blocks are expected sometimes; real errors are useful.
+          if (!/AbortError|interrupted|gesture|NotAllowed/i.test(message)) {
+            toast.error('Could not play audio on this device. Check connection/volume.');
+          }
+        }
       } else {
         audio.pause();
       }

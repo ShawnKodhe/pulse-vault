@@ -294,9 +294,11 @@ export function createCharacterEngine(
   satShaper.curve = createMorphSaturationCurve();
   distShaper.curve = createMorphDistortionCurve();
   harmShaper.curve = createMorphDistortionCurve();
-  lowShaper.oversample = '4x';
-  satShaper.oversample = '4x';
-  distShaper.oversample = '4x';
+  // 2x oversampling keeps harmonics clean but is stable on mobile CPUs.
+  // 4x was causing buffer underruns -> static/noise and lag on phones.
+  lowShaper.oversample = '2x';
+  satShaper.oversample = '2x';
+  distShaper.oversample = '2x';
   harmShaper.oversample = '2x';
 
   // ---- High band: texture, roughness, lo-fi bandwidth ----------------------
@@ -340,7 +342,7 @@ export function createCharacterEngine(
   const wetMatch = track(makeGain(ctx, 1));
   const outputGain = track(makeGain(ctx, 1));
   const limiter = track(makeCompressor(ctx, -2.5, 20, 0.001, 0.08, 0));
-  const safety = track(makeShaper(ctx, '4x'));
+  const safety = track(makeShaper(ctx, '2x'));
   safety.curve = createMorphSafetyCurve();
 
   dryBus.connect(mixDry);

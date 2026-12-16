@@ -204,7 +204,8 @@ export const trackApi = {
 
   async incrementPlay(trackId: string) {
     // fire-and-forget RPC; ignore errors (e.g. not created yet)
-    await supabase.rpc('increment_play_count', { track_id: trackId });
+    const { error } = await supabase.rpc('increment_play_count', { t_id: trackId });
+    if (error) console.warn('Could not increment play count:', error.message);
   },
 
   async recordPlay(userId: string, trackId: string, durationPlayed: number) {
